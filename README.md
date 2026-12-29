@@ -2,9 +2,10 @@
 
 An offline Android app that keeps its own permanent copy of your call history, behind a password.
 
-- Copies calls from Android's call history: at first launch, soon after each call, and whenever you open the app.
+- Logs calls from the moment the app is installed, soon after each call and whenever you open the app. Calls from before install are not imported.
 - Shows from, to, contact name, date, time and duration, grouped by day, 20 calls at a time.
-- Entries can't be edited or deleted. Database triggers enforce this.
+- Entries can't be edited or deleted, and they stay even after you clear the phone's own call history. Database triggers enforce this.
+- Exports the calls between two dates (today by default) to a CSV file, from Settings.
 - Locks every time you leave it. Only a salted hash of the password is stored, so a forgotten password can't be reset.
 - Has no internet permission, and its data is left out of Android backups.
 

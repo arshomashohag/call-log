@@ -60,7 +60,9 @@ fun CallLogUi(vm: AppViewModel) = CallLogTheme {
 @Composable
 private fun UnlockedScreens(vm: AppViewModel) {
     val listState = rememberLazyListState() // Kept here so the list stays put behind the other screens.
-    val back = { vm.open(if (vm.screen == Screen.ChangePassword) Screen.Settings else Screen.Home) }
+    val back = {
+        vm.open(if (vm.screen == Screen.ChangePassword || vm.screen == Screen.Export) Screen.Settings else Screen.Home)
+    }
     BackHandler(enabled = vm.screen != Screen.Home, onBack = back)
     when (val screen = vm.screen) {
         Screen.Home -> HomeScreen(
@@ -69,8 +71,13 @@ private fun UnlockedScreens(vm: AppViewModel) {
             onSettings = { vm.open(Screen.Settings) },
         )
         is Screen.Details -> DetailsScreen(screen.call, back)
-        Screen.Settings -> SettingsScreen(onChangePassword = { vm.open(Screen.ChangePassword) }, onBack = back)
+        Screen.Settings -> SettingsScreen(
+            onChangePassword = { vm.open(Screen.ChangePassword) },
+            onExport = { vm.open(Screen.Export) },
+            onBack = back,
+        )
         Screen.ChangePassword -> ChangePasswordScreen(vm::changePassword, back)
+        Screen.Export -> ExportScreen(vm::writeCsv, back)
     }
 }
 
@@ -127,22 +134,32 @@ private fun Reason(icon: ImageVector, title: String, text: String) {
 }
 
 @Composable
-private fun SettingsScreen(onChangePassword: () -> Unit, onBack: () -> Unit) = Column(Modifier.fillMaxSize()) {
+private fun SettingsScreen(
+    onChangePassword: () -> Unit,
+    onExport: () -> Unit,
+    onBack: () -> Unit,
+) = Column(Modifier.fillMaxSize()) {
     TopBar("Settings", onBack)
+    SectionLabel("Call log", Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp))
+    NavRow(Icons.Download, "Export to CSV", onExport)
+    HorizontalDivider(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), color = Palette.Line)
     SectionLabel("Security", Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp))
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onChangePassword).heightIn(min = 64.dp).padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Lock, null, tint = Palette.Muted)
-        Text("Change password", Modifier.weight(1f), fontSize = 16.sp)
-        Icon(Icons.Forward, null, tint = Palette.Muted)
-    }
+    NavRow(Icons.Lock, "Change password", onChangePassword)
     HorizontalDivider(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), color = Palette.Line)
     SectionLabel("About", Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp))
     About(Icons.Device, "Stored on this phone only", "The app has no internet access.")
     About(Icons.Info, "Version", BuildConfig.VERSION_NAME)
+}
+
+@Composable
+private fun NavRow(icon: ImageVector, label: String, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 20.dp),
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Icon(icon, null, tint = Palette.Muted)
+    Text(label, Modifier.weight(1f), fontSize = 16.sp)
+    Icon(Icons.Forward, null, tint = Palette.Muted)
 }
 
 @Composable
