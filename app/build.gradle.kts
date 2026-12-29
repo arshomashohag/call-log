@@ -4,6 +4,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// The release workflow passes the version. 1.2.3 becomes version code 1002003, so it always grows.
+val appVersion = providers.gradleProperty("appVersion").getOrElse("1.0.0")
+val releaseKeystore: String? = System.getenv("KEYSTORE_FILE")
+
 android {
     namespace = "com.calllog.app"
     compileSdk = 36
@@ -12,8 +16,17 @@ android {
         applicationId = "com.calllog.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersion.split(".").fold(0) { code, part -> code * 1000 + part.toInt() }
+        versionName = appVersion
+    }
+    if (releaseKeystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(releaseKeystore)
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("KEY_ALIAS")
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

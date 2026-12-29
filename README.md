@@ -18,4 +18,24 @@ Needs JDK 17 or newer and the Android SDK (platform 36), or just Android Studio.
 
 The app is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
-Android only installs an update signed with the same key. Uninstalling the app erases the log, so build every version you install on the same computer, or set up your own signing key.
+## Release
+
+The Release workflow tests the app, builds a signed APK and app bundle, and attaches both to a new GitHub release. The APK installs directly on a phone. The app bundle (`.aab`) is only for uploading to Google Play.
+
+### Set up signing once
+
+1. Create a signing key on your computer. Use one password for everything it asks:
+
+   ```bash
+   keytool -genkeypair -v -storetype PKCS12 -keystore call-log.jks -alias call-log -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+2. Back up `call-log.jks` and its password somewhere safe, and never commit them. Android only installs an update signed with the same key. If you lose it, the only way to a newer version is to uninstall the app, which erases the log.
+3. On GitHub, open Settings > Secrets and variables > Actions and add three repository secrets:
+   - `KEYSTORE_BASE64`: the output of `base64 < call-log.jks`
+   - `KEYSTORE_PASSWORD`: the password
+   - `KEY_ALIAS`: `call-log`
+
+### Publish a version
+
+On GitHub, open Actions > Release > Run workflow and enter a version such as `1.0.1`. Each release needs a higher version than the last. Pushing a tag such as `v1.0.1` does the same.
