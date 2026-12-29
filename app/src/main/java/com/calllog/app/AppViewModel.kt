@@ -1,0 +1,127 @@
+package com.calllog.app
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.calllog.app.data.CallEntry
+import com.calllog.app.data.PasswordStore
+import com.calllog.app.data.canReadCalls
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+sealed interface Screen {
+    data object Home : Screen
+    data class Details(val call: CallEntry) : Screen
+    data object Settings : Screen
+    data object ChangePassword : Screen
+}
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    private val repository = (app as CallLogApp).calls
+    private val passwords = PasswordStore(app)
+    private val listLock = Mutex()
+
+    var hasPassword by mutableStateOf(passwords.isSet)
+        private set
+    var unlocked by mutableStateOf(false)
+        private set
+    var canReadCalls by mutableStateOf(app.canReadCalls())
+        private set
+    var screen by mutableStateOf<Screen>(Screen.Home)
+        private set
+
+    var calls by mutableStateOf(emptyList<CallEntry>())
+        private set
+    var endReached by mutableStateOf(false)
+        private set
+
+    init {
+        viewModelScope.launch { repository.version.drop(1).collect { reload() } }
+    }
+
+    fun open(target: Screen) {
+        screen = target
+    }
+
+    fun lock() {
+        unlocked = false
+        screen = Screen.Home
+        calls = emptyList()
+        endReached = false
+    }
+
+    /** Called when the app comes to the front and after a permission answer. */
+    fun checkAccess() {
+        canReadCalls = getApplication<Application>().canReadCalls()
+        if (canReadCalls) CallSyncJob.schedule(getApplication())
+        refresh()
+    }
+
+    suspend fun createPassword(password: String): Boolean {
+        // Never replaces an existing password: that needs the current one.
+        if (passwords.isSet || !withContext(Dispatchers.Default) { passwords.set(password) }) return false
+        hasPassword = true
+        unlocked = true
+        refresh()
+        return true
+    }
+
+    suspend fun unlock(password: String): Boolean {
+        if (!withContext(Dispatchers.Default) { passwords.matches(password) }) return false
+        unlocked = true
+        refresh()
+        return true
+    }
+
+    enum class ChangeResult { CHANGED, WRONG_PASSWORD, NOT_SAVED }
+
+    suspend fun changePassword(current: String, new: String): ChangeResult = withContext(Dispatchers.Default) {
+        when {
+            !passwords.matches(current) -> ChangeResult.WRONG_PASSWORD
+            passwords.set(new) -> ChangeResult.CHANGED
+            else -> ChangeResult.NOT_SAVED
+        }
+    }
+
+    fun loadMore() {
+        viewModelScope.launch {
+            listLock.withLock {
+                if (!unlocked || endReached) return@withLock
+                val last = calls.lastOrNull()
+                val page = withContext(Dispatchers.IO) { repository.page(last, PAGE_SIZE) }
+                if (!unlocked) return@withLock
+                calls = calls + page
+                endReached = page.size < PAGE_SIZE
+            }
+        }
+    }
+
+    private fun refresh() {
+        if (!unlocked || !canReadCalls) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repository.sync() }
+            reload()
+        }
+    }
+
+    /** Re-reads what is on screen, with any new calls on top. */
+    private suspend fun reload() = listLock.withLock {
+        if (!unlocked) return@withLock
+        val limit = maxOf(PAGE_SIZE, calls.size)
+        val fresh = withContext(Dispatchers.IO) { repository.page(null, limit) }
+        if (!unlocked) return@withLock
+        calls = fresh
+        endReached = fresh.size < limit
+    }
+
+    companion object {
+        const val PAGE_SIZE = 20
+    }
+}
