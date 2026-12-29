@@ -16,6 +16,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.calllog.app.data.CallDb
 import com.calllog.app.data.CallEntry
 import com.calllog.app.data.CallRepository
+import com.calllog.app.data.buildCsv
+import java.time.ZoneId
 import com.calllog.app.data.PasswordStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,13 +33,16 @@ import org.robolectric.shadows.ShadowSubscriptionManager.SubscriptionInfoBuilder
 class DataTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
 
+    // Pin the install time so tests choose which calls are new, independent of the cutoff.
+    private fun repository(installedAt: Long = 0) = CallRepository(app, installedAt)
+
     private fun row(date: Long, number: String? = "111", type: Int = Calls.INCOMING_TYPE) =
         FakeCallLog.Row(date, type, number, "Maya", 30)
 
     @Test
     fun syncAddsEachCallOnceAndKeepsCallsClearedFromThePhone() {
         val phone = FakeCallLog.install(app)
-        val repository = CallRepository(app)
+        val repository = repository()
         phone.rows += listOf(row(1), row(2))
         repository.sync()
         repository.sync()
@@ -74,7 +79,7 @@ class DataTest {
         phone.rows += listOf("first", "second", "removed").mapIndexed { i, account ->
             FakeCallLog.Row(3L - i, Calls.INCOMING_TYPE, "111", null, 1, account)
         }
-        val repository = CallRepository(app)
+        val repository = repository()
         repository.sync()
         assertEquals(listOf("+12025550100", "SIM 2", "This phone"), repository.page(null, 20).map { it.to })
     }
@@ -83,7 +88,7 @@ class DataTest {
     fun hiddenNumbersAreStoredEmpty() {
         val phone = FakeCallLog.install(app)
         phone.rows += listOf(row(1, null), row(2, "-2"))
-        val repository = CallRepository(app)
+        val repository = repository()
         repository.sync()
         repository.sync()
         assertEquals(listOf("", ""), repository.page(null, 20).map { it.number })
@@ -107,6 +112,34 @@ class DataTest {
         assertThrows(SQLiteException::class.java) { db.writableDatabase.execSQL("DELETE FROM calls") }
         assertThrows(SQLiteException::class.java) { db.writableDatabase.execSQL("UPDATE calls SET number = '2'") }
         assertEquals(1, db.page(null, 20).size)
+    }
+
+    @Test
+    fun syncIgnoresCallsFromBeforeTheAppWasInstalled() {
+        val phone = FakeCallLog.install(app)
+        phone.rows += listOf(row(100), row(200), row(300))
+        val repository = repository(installedAt = 200)
+        repository.sync()
+        assertEquals(listOf(300L, 200L), repository.page(null, 20).map { it.startedAt })
+    }
+
+    @Test
+    fun betweenReturnsOneDayOldestFirst() {
+        val db = CallDb(app)
+        db.insertAll(listOf(80L, 100L, 150L, 200L).map { CallEntry(0, it, Calls.INCOMING_TYPE, "1", "me", null, 1) })
+        assertEquals(listOf(100L, 150L), db.between(100, 200).map { it.startedAt })
+    }
+
+    @Test
+    fun csvHasAHeaderAndEscapesSpecialCharacters() {
+        val calls = listOf(
+            CallEntry(0, 0, Calls.OUTGOING_TYPE, "111", "me", "Reed, Daniel", 90),
+            CallEntry(0, 0, Calls.INCOMING_TYPE, "", "me", null, 0),
+        )
+        val lines = buildCsv(calls, ZoneId.of("UTC")).trim().split("\r\n")
+        assertEquals("Date,Time,Direction,Name,Number,From,To,Duration (seconds)", lines[0])
+        assertEquals("1970-01-01,00:00:00,Outgoing,\"Reed, Daniel\",111,me,111,90", lines[1])
+        assertTrue(lines[2].contains("Private number"))
     }
 
     @Test

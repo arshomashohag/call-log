@@ -90,4 +90,27 @@ class CallDb(context: Context) : SQLiteOpenHelper(context, "calls.db", null, 1) 
             }
         }
     }
+
+    /** Oldest first, for calls started in [start, endExclusive). */
+    fun between(start: Long, endExclusive: Long): List<CallEntry> = readableDatabase.rawQuery(
+        "SELECT id, started_at, type, number, own_number, name, duration_seconds " +
+            "FROM calls WHERE started_at >= ? AND started_at < ? ORDER BY started_at ASC, id ASC",
+        arrayOf(start.toString(), endExclusive.toString()),
+    ).use { c ->
+        buildList {
+            while (c.moveToNext()) {
+                add(
+                    CallEntry(
+                        id = c.getLong(0),
+                        startedAt = c.getLong(1),
+                        type = c.getInt(2),
+                        number = c.getString(3),
+                        ownNumber = c.getString(4),
+                        name = c.getString(5),
+                        durationSeconds = c.getLong(6),
+                    ),
+                )
+            }
+        }
+    }
 }

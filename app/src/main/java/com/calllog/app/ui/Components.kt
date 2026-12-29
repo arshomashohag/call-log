@@ -96,6 +96,7 @@ object Icons {
     val Incoming = icon("M18 6L6 18M6 9v9h9")
     val Outgoing = icon("M6 18L18 6M9 6h9v9")
     val Missed = icon("M3 7l9 9 9-9M3 13V7h6")
+    val Download = icon("M12 4v10M8 11l4 4 4-4M5 19h14")
 
     private fun icon(path: String) = ImageVector.Builder(
         defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,

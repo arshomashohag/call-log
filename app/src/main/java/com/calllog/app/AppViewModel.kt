@@ -1,6 +1,7 @@
 package com.calllog.app
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.calllog.app.data.CallEntry
 import com.calllog.app.data.PasswordStore
+import com.calllog.app.data.buildCsv
 import com.calllog.app.data.canReadCalls
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
@@ -15,12 +17,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.time.ZoneId
 
 sealed interface Screen {
     data object Home : Screen
     data class Details(val call: CallEntry) : Screen
     data object Settings : Screen
     data object ChangePassword : Screen
+    data object Export : Screen
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -88,6 +93,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             passwords.set(new) -> ChangeResult.CHANGED
             else -> ChangeResult.NOT_SAVED
         }
+    }
+
+    /** Writes the stored calls in [start, endExclusive) to [uri] as CSV, and returns how many. */
+    suspend fun writeCsv(uri: Uri, start: Long, endExclusive: Long): Int = withContext(Dispatchers.IO) {
+        val calls = repository.between(start, endExclusive)
+        val text = buildCsv(calls, ZoneId.systemDefault())
+        val resolver = getApplication<Application>().contentResolver
+        (resolver.openOutputStream(uri) ?: throw IOException("Couldn’t open the file."))
+            .use { it.write(text.toByteArray()) }
+        calls.size
     }
 
     fun loadMore() {

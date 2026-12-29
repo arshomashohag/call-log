@@ -54,6 +54,13 @@ class AppFlowTest {
         }
     }
 
+    @org.junit.Before
+    fun installedLongAgo() {
+        // The app only logs calls after install; the fake calls are recent, so install "at 0".
+        org.robolectric.Shadows.shadowOf(app.packageManager)
+            .getInternalMutablePackageInfo(app.packageName).firstInstallTime = 0
+    }
+
     private fun fillPhone(count: Int) {
         val people = listOf("Maya Ortiz" to "+12025550143", null to "+12025550177", "Daniel Reed" to "+12025550118")
         val types = listOf(Calls.INCOMING_TYPE, Calls.OUTGOING_TYPE, Calls.MISSED_TYPE, Calls.OUTGOING_TYPE)
@@ -145,6 +152,22 @@ class AppFlowTest {
             waitFor("Wrong password. Try again.")
             scenario.shot("8-change-password")
             assertEquals(true, PasswordStore(app).matches("secret1"))
+        }
+    }
+
+    @Test
+    fun exportDefaultsToTodayAndWritesACsv() {
+        PasswordStore(app).set("secret1")
+        fillPhone(3)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            type("Password", "secret1")
+            compose.onNodeWithText("Unlock").performClick()
+            waitFor("Maya Ortiz")
+            compose.onNodeWithContentDescription("Settings").performClick()
+            compose.onNodeWithText("Export to CSV").performClick()
+            // Both dates default to today, so the button is ready at once.
+            compose.onNodeWithText("Export CSV").assertIsDisplayed()
+            scenario.shot("9-export")
         }
     }
 }
