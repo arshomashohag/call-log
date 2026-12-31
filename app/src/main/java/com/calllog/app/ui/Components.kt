@@ -56,6 +56,7 @@ object Palette {
     val Ink = Color(0xFF14201E)
     val Muted = Color(0xFF485553)
     val Line = Color(0xFFDCE3E1)
+    val CardBorder = Color(0xFFE6ECEA)
     val Border = Color(0xFF6B7977)
     val Accent = Color(0xFF0B5D52)
     val AccentTint = Color(0xFFD9EDE8)
@@ -97,6 +98,11 @@ object Icons {
     val Outgoing = icon("M6 18L18 6M9 6h9v9")
     val Missed = icon("M3 7l9 9 9-9M3 13V7h6")
     val Download = icon("M12 4v10M8 11l4 4 4-4M5 19h14")
+    val Chart = icon("M4 20h16M7 20v-5M12 20V8M17 20v-9")
+    val ChevronDown = icon("M6 9l6 6 6-6")
+    val Check = icon("M5 13l4 4L19 7")
+    val Calendar = icon("M5 6h14v14H5zM5 10h14M9 4v4M15 4v4")
+    val Unknown = icon("M9.3 9.3a3 3 0 0 1 5 2c0 2-3 2.5-3 4.5M12 18h.01")
 
     private fun icon(path: String) = ImageVector.Builder(
         defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,

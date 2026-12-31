@@ -16,9 +16,13 @@ data class CallEntry(
     val name: String?,
     val durationSeconds: Long,
 ) {
-    private val otherNumber get() = number.ifEmpty { "Private number" }
+    /** The other party's number, or a label for a withheld number. */
+    val otherParty get() = number.ifEmpty { "Private number" }
 
-    val title get() = name ?: otherNumber
+    /** True when the number is saved as a contact. */
+    val isKnown get() = name != null
+
+    val title get() = name ?: otherParty
 
     val direction
         get() = when (type) {
@@ -27,6 +31,6 @@ data class CallEntry(
             else -> Direction.MISSED
         }
 
-    val from get() = if (direction == Direction.OUTGOING) ownNumber else otherNumber
-    val to get() = if (direction == Direction.OUTGOING) otherNumber else ownNumber
+    val from get() = if (direction == Direction.OUTGOING) ownNumber else otherParty
+    val to get() = if (direction == Direction.OUTGOING) otherParty else ownNumber
 }

@@ -61,23 +61,37 @@ fun CallLogUi(vm: AppViewModel) = CallLogTheme {
 private fun UnlockedScreens(vm: AppViewModel) {
     val listState = rememberLazyListState() // Kept here so the list stays put behind the other screens.
     val back = {
-        vm.open(if (vm.screen == Screen.ChangePassword || vm.screen == Screen.Export) Screen.Settings else Screen.Home)
+        val parent = when (vm.screen) {
+            Screen.ChangePassword, Screen.Export -> Screen.Settings
+            else -> Screen.Home
+        }
+        vm.open(parent)
     }
     BackHandler(enabled = vm.screen != Screen.Home, onBack = back)
     when (val screen = vm.screen) {
         Screen.Home -> HomeScreen(
-            vm.calls, vm.endReached, listState, vm::loadMore,
+            calls = vm.calls,
+            endReached = vm.endReached,
+            filter = vm.filter,
+            sort = vm.sort,
+            filteredCount = vm.filteredCount,
+            onFilter = vm::changeFilter,
+            onSort = vm::changeSort,
+            listState = listState,
+            onLoadMore = vm::loadMore,
             onOpen = { vm.open(Screen.Details(it)) },
             onSettings = { vm.open(Screen.Settings) },
         )
         is Screen.Details -> DetailsScreen(screen.call, back)
         Screen.Settings -> SettingsScreen(
+            onStatistics = { vm.open(Screen.Statistics) },
             onChangePassword = { vm.open(Screen.ChangePassword) },
             onExport = { vm.open(Screen.Export) },
             onBack = back,
         )
         Screen.ChangePassword -> ChangePasswordScreen(vm::changePassword, back)
         Screen.Export -> ExportScreen(vm::writeCsv, back)
+        Screen.Statistics -> StatisticsScreen(vm::statistics, back)
     }
 }
 
@@ -135,12 +149,14 @@ private fun Reason(icon: ImageVector, title: String, text: String) {
 
 @Composable
 private fun SettingsScreen(
+    onStatistics: () -> Unit,
     onChangePassword: () -> Unit,
     onExport: () -> Unit,
     onBack: () -> Unit,
 ) = Column(Modifier.fillMaxSize()) {
     TopBar("Settings", onBack)
     SectionLabel("Call log", Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp))
+    NavRow(Icons.Chart, "Statistics", onStatistics)
     NavRow(Icons.Download, "Export to CSV", onExport)
     HorizontalDivider(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), color = Palette.Line)
     SectionLabel("Security", Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp))

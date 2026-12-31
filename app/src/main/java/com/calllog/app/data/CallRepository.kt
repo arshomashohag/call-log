@@ -1,6 +1,8 @@
 package com.calllog.app.data
 
 import android.content.Context
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -38,18 +40,25 @@ class CallRepository(
         if (new.isNotEmpty() && db.insertAll(new) > 0) _version.update { it + 1 }
     }
 
-    /** Shows today's contact names, and the stored name if the contact is gone. */
-    fun page(after: CallEntry?, limit: Int): List<CallEntry> {
-        val names = HashMap<String, String?>()
-        return db.page(after, limit).map { call ->
-            call.copy(name = names.getOrPut(call.number) { phone.contactName(call.number) } ?: call.name)
-        }
-    }
+    /** A page of the log under [filter] and [sort]. Shows today's contact names. */
+    fun page(filter: CallFilter, sort: CallSort, offset: Int, limit: Int): List<CallEntry> =
+        db.page(filter, sort, offset, limit).withCurrentNames()
+
+    /** How many stored calls match [filter], for the on-screen count. */
+    fun count(filter: CallFilter): Int = db.count(filter)
 
     /** Stored calls started within [start] (inclusive) and [endExclusive], oldest first, for export. */
-    fun between(start: Long, endExclusive: Long): List<CallEntry> {
+    fun between(start: Long, endExclusive: Long): List<CallEntry> =
+        db.between(start, endExclusive).withCurrentNames()
+
+    /** Statistics for the stored calls in [start, endExclusive), over the inclusive day range [from]..[to]. */
+    fun statistics(start: Long, endExclusive: Long, from: LocalDate, to: LocalDate, zone: ZoneId): Stats =
+        statisticsOf(between(start, endExclusive), zone, from, to)
+
+    /** Replaces each stored name with the contact's current name, keeping the stored one if the contact is gone. */
+    private fun List<CallEntry>.withCurrentNames(): List<CallEntry> {
         val names = HashMap<String, String?>()
-        return db.between(start, endExclusive).map { call ->
+        return map { call ->
             call.copy(name = names.getOrPut(call.number) { phone.contactName(call.number) } ?: call.name)
         }
     }

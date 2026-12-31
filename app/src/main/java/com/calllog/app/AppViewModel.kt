@@ -17,7 +17,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import com.calllog.app.data.CallFilter
+import com.calllog.app.data.CallSort
+import com.calllog.app.data.Stats
 import java.io.IOException
+import java.time.LocalDate
 import java.time.ZoneId
 
 sealed interface Screen {
@@ -26,6 +30,7 @@ sealed interface Screen {
     data object Settings : Screen
     data object ChangePassword : Screen
     data object Export : Screen
+    data object Statistics : Screen
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -46,6 +51,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var endReached by mutableStateOf(false)
         private set
+    var filter by mutableStateOf(CallFilter.ALL)
+        private set
+    var sort by mutableStateOf(CallSort.NEWEST)
+        private set
+    var filteredCount by mutableStateOf(0)
+        private set
 
     init {
         viewModelScope.launch { repository.version.drop(1).collect { reload() } }
@@ -60,6 +71,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.Home
         calls = emptyList()
         endReached = false
+        filter = CallFilter.ALL
+        sort = CallSort.NEWEST
     }
 
     /** Called when the app comes to the front and after a permission answer. */
@@ -105,13 +118,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         calls.size
     }
 
+    fun changeFilter(value: CallFilter) {
+        if (value != filter) { filter = value; reloadFromTop() }
+    }
+
+    fun changeSort(value: CallSort) {
+        if (value != sort) { sort = value; reloadFromTop() }
+    }
+
+    /** Statistics for the stored calls over the inclusive day range [from]..[to]. */
+    suspend fun statistics(from: LocalDate, to: LocalDate): Stats = withContext(Dispatchers.IO) {
+        val zone = ZoneId.systemDefault()
+        val start = from.atStartOfDay(zone).toInstant().toEpochMilli()
+        val endExclusive = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        repository.statistics(start, endExclusive, from, to, zone)
+    }
+
+    private fun reloadFromTop() {
+        viewModelScope.launch { reload(fromTop = true) }
+    }
+
     fun loadMore() {
         viewModelScope.launch {
             listLock.withLock {
                 if (!unlocked || endReached) return@withLock
-                val last = calls.lastOrNull()
-                val page = withContext(Dispatchers.IO) { repository.page(last, PAGE_SIZE) }
-                if (!unlocked) return@withLock
+                val offset = calls.size
+                val page = withContext(Dispatchers.IO) { repository.page(filter, sort, offset, PAGE_SIZE) }
+                if (!unlocked || calls.size != offset) return@withLock
                 calls = calls + page
                 endReached = page.size < PAGE_SIZE
             }
@@ -126,14 +159,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Re-reads what is on screen, with any new calls on top. */
-    private suspend fun reload() = listLock.withLock {
+    /** Re-reads the current filter and sort from the top, keeping the number of rows already shown. */
+    private suspend fun reload(fromTop: Boolean = false) = listLock.withLock {
         if (!unlocked) return@withLock
-        val limit = maxOf(PAGE_SIZE, calls.size)
-        val fresh = withContext(Dispatchers.IO) { repository.page(null, limit) }
-        if (!unlocked) return@withLock
+        val limit = if (fromTop) PAGE_SIZE else maxOf(PAGE_SIZE, calls.size)
+        val f = filter; val srt = sort
+        val fresh = withContext(Dispatchers.IO) { repository.page(f, srt, 0, limit) }
+        val total = withContext(Dispatchers.IO) { repository.count(f) }
+        if (!unlocked || f != filter || srt != sort) return@withLock
         calls = fresh
-        endReached = fresh.size < limit
+        endReached = fresh.size >= total
+        filteredCount = total
     }
 
     companion object {

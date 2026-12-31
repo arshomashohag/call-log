@@ -170,4 +170,41 @@ class AppFlowTest {
             scenario.shot("9-export")
         }
     }
+
+    @Test
+    fun statisticsScreenShowsTotals() {
+        PasswordStore(app).set("secret1")
+        fillPhone(20)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            type("Password", "secret1")
+            compose.onNodeWithText("Unlock").performClick()
+            waitFor("Maya Ortiz")
+            compose.onNodeWithContentDescription("Settings").performClick()
+            compose.onNodeWithText("Statistics").performClick()
+            compose.onNodeWithText("Custom").performClick() // a fixed range that covers the fake calls
+            waitFor("Calls by type")
+            compose.onNodeWithText("Total calls").assertIsDisplayed()
+            compose.onNodeWithText("Most-called numbers").assertExists()
+            scenario.shot("10-statistics")
+        }
+    }
+
+    @Test
+    fun listFilterAndSortNarrowAndReorder() {
+        PasswordStore(app).set("secret1")
+        fillPhone(20)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            type("Password", "secret1")
+            compose.onNodeWithText("Unlock").performClick()
+            waitFor("Maya Ortiz")
+            compose.onNodeWithContentDescription("Filter: Missed").performClick()
+            compose.waitForIdle()
+            scenario.shot("11-filter")
+            // Switching sort to a duration order shows a flat, ungrouped list.
+            compose.onNodeWithText("Newest first").performClick()
+            compose.onNodeWithText("Longest first").performClick()
+            compose.waitForIdle()
+            scenario.shot("12-sort")
+        }
+    }
 }
