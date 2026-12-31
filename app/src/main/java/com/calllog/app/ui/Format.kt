@@ -27,6 +27,17 @@ fun durationLabel(seconds: Long): String {
     }
 }
 
+/** A compact talk-time label, e.g. "14h 20m", "52m" or "40s". */
+fun talkLabel(seconds: Long): String {
+    val h = seconds / 3600
+    val m = seconds % 3600 / 60
+    return when {
+        h > 0 -> "${h}h ${m}m"
+        m > 0 -> "${m}m"
+        else -> "${seconds}s"
+    }
+}
+
 /** The duration, or what happened when nobody talked. */
 val CallEntry.outcome: String
     get() = when (type) {

@@ -65,12 +65,12 @@ class CallDb(context: Context) : SQLiteOpenHelper(context, "calls.db", null, 1) 
         return added
     }
 
-    /** Newest first, starting just after [after] (or at the newest call when null). */
-    fun page(after: CallEntry?, limit: Int): List<CallEntry> {
-        val where = if (after == null) "" else "WHERE (started_at, id) < (${after.startedAt}, ${after.id})"
+    /** A page of calls under [filter] and [sort], skipping [offset] rows. */
+    fun page(filter: CallFilter, sort: CallSort, offset: Int, limit: Int): List<CallEntry> {
+        val where = filter.where?.let { "WHERE $it" } ?: ""
         return readableDatabase.rawQuery(
             "SELECT id, started_at, type, number, own_number, name, duration_seconds " +
-                "FROM calls $where ORDER BY started_at DESC, id DESC LIMIT $limit",
+                "FROM calls $where ORDER BY ${sort.orderBy} LIMIT $limit OFFSET $offset",
             null,
         ).use { c ->
             buildList {
@@ -90,6 +90,12 @@ class CallDb(context: Context) : SQLiteOpenHelper(context, "calls.db", null, 1) 
             }
         }
     }
+
+    /** How many calls match [filter]. */
+    fun count(filter: CallFilter): Int = readableDatabase.rawQuery(
+        "SELECT COUNT(*) FROM calls" + (filter.where?.let { " WHERE $it" } ?: ""),
+        null,
+    ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
     /** Oldest first, for calls started in [start, endExclusive). */
     fun between(start: Long, endExclusive: Long): List<CallEntry> = readableDatabase.rawQuery(

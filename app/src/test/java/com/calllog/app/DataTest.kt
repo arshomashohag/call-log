@@ -14,9 +14,12 @@ import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import androidx.test.core.app.ApplicationProvider
 import com.calllog.app.data.CallDb
+import com.calllog.app.data.CallFilter
+import com.calllog.app.data.CallSort
 import com.calllog.app.data.CallEntry
 import com.calllog.app.data.CallRepository
 import com.calllog.app.data.buildCsv
+import com.calllog.app.data.statisticsOf
 import java.time.ZoneId
 import com.calllog.app.data.PasswordStore
 import org.junit.Assert.assertEquals
@@ -46,13 +49,13 @@ class DataTest {
         phone.rows += listOf(row(1), row(2))
         repository.sync()
         repository.sync()
-        assertEquals(listOf(2L, 1L), repository.page(null, 20).map { it.startedAt })
+        assertEquals(listOf(2L, 1L), repository.page(CallFilter.ALL, CallSort.NEWEST, 0, 20).map { it.startedAt })
         assertEquals(1, repository.version.value)
 
         phone.rows.clear()
         phone.rows += row(3)
         repository.sync()
-        assertEquals(listOf(3L, 2L, 1L), repository.page(null, 20).map { it.startedAt })
+        assertEquals(listOf(3L, 2L, 1L), repository.page(CallFilter.ALL, CallSort.NEWEST, 0, 20).map { it.startedAt })
     }
 
     @Test
@@ -81,7 +84,7 @@ class DataTest {
         }
         val repository = repository()
         repository.sync()
-        assertEquals(listOf("+12025550100", "SIM 2", "This phone"), repository.page(null, 20).map { it.to })
+        assertEquals(listOf("+12025550100", "SIM 2", "This phone"), repository.page(CallFilter.ALL, CallSort.NEWEST, 0, 20).map { it.to })
     }
 
     @Test
@@ -91,18 +94,18 @@ class DataTest {
         val repository = repository()
         repository.sync()
         repository.sync()
-        assertEquals(listOf("", ""), repository.page(null, 20).map { it.number })
+        assertEquals(listOf("", ""), repository.page(CallFilter.ALL, CallSort.NEWEST, 0, 20).map { it.number })
     }
 
     @Test
     fun pagesCoverEveryCallOnceEvenWhenTimesTie() {
         val db = CallDb(app)
         db.insertAll((0 until 45).map { CallEntry(0, it / 3L, Calls.INCOMING_TYPE, "$it", "me", null, 1) })
-        val pages = generateSequence(db.page(null, 20)) { page -> page.lastOrNull()?.let { db.page(it, 20) } }
+        val pages = generateSequence(0) { it + 20 }.map { db.page(CallFilter.ALL, CallSort.NEWEST, 0 + it, 20) }
             .takeWhile { it.isNotEmpty() }.toList()
         assertEquals(listOf(20, 20, 5), pages.map { it.size })
         assertEquals(45, pages.flatten().distinctBy { it.id }.size)
-        assertEquals(db.page(null, 100), pages.flatten())
+        assertEquals(db.page(CallFilter.ALL, CallSort.NEWEST, 0, 100), pages.flatten())
     }
 
     @Test
@@ -111,7 +114,7 @@ class DataTest {
         db.insertAll(listOf(CallEntry(0, 1, Calls.INCOMING_TYPE, "111", "me", null, 1)))
         assertThrows(SQLiteException::class.java) { db.writableDatabase.execSQL("DELETE FROM calls") }
         assertThrows(SQLiteException::class.java) { db.writableDatabase.execSQL("UPDATE calls SET number = '2'") }
-        assertEquals(1, db.page(null, 20).size)
+        assertEquals(1, db.page(CallFilter.ALL, CallSort.NEWEST, 0, 20).size)
     }
 
     @Test
@@ -120,7 +123,7 @@ class DataTest {
         phone.rows += listOf(row(100), row(200), row(300))
         val repository = repository(installedAt = 200)
         repository.sync()
-        assertEquals(listOf(300L, 200L), repository.page(null, 20).map { it.startedAt })
+        assertEquals(listOf(300L, 200L), repository.page(CallFilter.ALL, CallSort.NEWEST, 0, 20).map { it.startedAt })
     }
 
     @Test
@@ -140,6 +143,54 @@ class DataTest {
         assertEquals("Date,Time,Direction,Name,Number,From,To,Duration (seconds)", lines[0])
         assertEquals("1970-01-01,00:00:00,Outgoing,\"Reed, Daniel\",111,me,111,90", lines[1])
         assertTrue(lines[2].contains("Private number"))
+    }
+
+    @Test
+    fun filterAndSortSelectAndOrderCalls() {
+        val db = CallDb(app)
+        db.insertAll(
+            listOf(
+                CallEntry(0, 10, Calls.INCOMING_TYPE, "a", "me", null, 30),
+                CallEntry(0, 20, Calls.OUTGOING_TYPE, "b", "me", null, 600),
+                CallEntry(0, 30, Calls.MISSED_TYPE, "c", "me", null, 0),
+                CallEntry(0, 40, Calls.INCOMING_TYPE, "d", "me", null, 90),
+            ),
+        )
+        assertEquals(listOf("d", "a"), db.page(CallFilter.INCOMING_ONLY, CallSort.NEWEST, 0, 20).map { it.number })
+        assertEquals(listOf("c"), db.page(CallFilter.MISSED, CallSort.NEWEST, 0, 20).map { it.number })
+        assertEquals(listOf("b", "d", "a", "c"), db.page(CallFilter.ALL, CallSort.LONGEST, 0, 20).map { it.number })
+        assertEquals(listOf("a", "b"), db.page(CallFilter.ALL, CallSort.OLDEST, 0, 2).map { it.number })
+        assertEquals(4, db.count(CallFilter.ALL))
+        assertEquals(1, db.count(CallFilter.MISSED))
+        assertEquals(2, db.count(CallFilter.INCOMING_ONLY))
+    }
+
+    @Test
+    fun statisticsSummariseTheCalls() {
+        val zone = java.time.ZoneId.of("UTC")
+        val day = java.time.LocalDate.of(2026, 12, 20)
+        fun at(h: Int) = day.atTime(h, 0).atZone(zone).toInstant().toEpochMilli()
+        val calls = listOf(
+            CallEntry(1, at(9), Calls.INCOMING_TYPE, "111", "me", "Maya", 120),
+            CallEntry(2, at(9), Calls.OUTGOING_TYPE, "111", "me", "Maya", 600),
+            CallEntry(3, at(18), Calls.MISSED_TYPE, "111", "me", "Maya", 0),
+            CallEntry(4, at(18), Calls.INCOMING_TYPE, "222", "me", null, 30),
+        )
+        val s = statisticsOf(calls, zone, day, day)
+        assertEquals(4, s.totalCalls)
+        assertEquals(2, s.incoming)
+        assertEquals(1, s.outgoing)
+        assertEquals(1, s.missed)
+        assertEquals(750L, s.totalTalkSeconds)
+        assertEquals(250L, s.avgAnsweredSeconds)
+        assertEquals("Maya", s.mostCalled.first().label)
+        assertEquals(3, s.mostCalled.first().calls)
+        assertEquals(1, s.unknownNumbers)
+        assertEquals(1, s.unknownCalls)
+        assertEquals(1, s.perDay.size)
+        assertEquals(4, s.perDay.first().count)
+        assertEquals(2, s.perHour[9])
+        assertEquals(listOf(1, 1, 1, 0), s.buckets.map { it.count })
     }
 
     @Test

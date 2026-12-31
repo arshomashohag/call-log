@@ -11,13 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,21 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calllog.app.AppViewModel.ChangeResult
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
-
-// The date pickers count in UTC, so a picked day is read back in UTC to get the calendar date.
-private fun LocalDate.toPickerMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-private fun Long.toPickedDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
 
 @Composable
 fun ExportScreen(onWrite: suspend (Uri, Long, Long) -> Int, onBack: () -> Unit) {
@@ -79,8 +64,8 @@ fun ExportScreen(onWrite: suspend (Uri, Long, Long) -> Int, onBack: () -> Unit) 
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Body("Save your logged calls between two dates as a CSV file you can open in a spreadsheet.")
-            DateField("Start date", start) { start = it; message = null }
-            DateField("End date", end) { end = it; message = null }
+            DatePickerField("Start date", start) { start = it; message = null }
+            DatePickerField("End date", end) { end = it; message = null }
             if (!valid) {
                 Text("The start date is after the end date.", color = Palette.Missed, fontSize = 14.sp, lineHeight = 20.sp)
             }
@@ -96,37 +81,6 @@ fun ExportScreen(onWrite: suspend (Uri, Long, Long) -> Int, onBack: () -> Unit) 
                     lineHeight = 20.sp,
                 )
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DateField(label: String, value: LocalDate, onPick: (LocalDate) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
-        OutlinedButton(onClick = { open = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-            Text(
-                value.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)),
-                Modifier.fillMaxWidth(),
-                fontSize = 16.sp,
-            )
-        }
-    }
-    if (open) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = value.toPickerMillis())
-        DatePickerDialog(
-            onDismissRequest = { open = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { onPick(it.toPickedDate()) }
-                    open = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
-        ) {
-            DatePicker(state)
         }
     }
 }
